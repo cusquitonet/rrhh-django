@@ -1,0 +1,19 @@
+# Levanta SOLO la base de datos PostgreSQL.
+# Django lo corrés vos con "python manage.py runserver" para poder ver y entender todo.
+# Los valores deben coincidir con los de tu archivo .env
+services:
+  db:
+    image: postgres:16
+    container_name: elpra_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: elpra_rrhh
+      POSTGRES_USER: elpra
+      POSTGRES_PASSWORD: elpra_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - elpra_pgdata:/var/lib/postgresql/data
+
+volumes:
+  elpra_pgdata:
