@@ -7,6 +7,7 @@
 | Cambiar una regla de negocio (vigencia, horas)    | `rrhh/services.py`       |
 | Agregar pantallas propias (futuro)                | `rrhh/views.py`, `rrhh/templates/`, `config/urls.py` |
 | Cambiar base de datos, idioma, zona horaria       | `config/settings.py` y `.env` |
+| Cambiar cómo se valida un dato (ej. CUIL)         | `rrhh/validators.py`     |
 | Cambiar qué puede hacer cada rol                  | `rrhh/roles.py` (+ `python manage.py crear_roles`) |
 | Probar que una regla funciona                     | `rrhh/tests/`            |
 
@@ -21,6 +22,7 @@ Navegador -> `config/urls.py` -> vista (admin o propia) -> `services.py` (reglas
 | CURSO_SEGURIDAD                          | `CursoSeguridad`                    |
 | CAPACITACION_SEGURIDAD                   | `CapacitacionSeguridad`             |
 | Compuerta «¿Capacitación vigente?»       | `services.capacitacion_vigente()`   |
+| Compuerta «¿Legajo válido?»              | `services.validar_legajo()`         |
 | Semáforo indicador 4                     | `capacitaciones_por_vencer()` / `capacitaciones_vencidas()` |
 
 ## Diferencias deliberadas con el diccionario

@@ -67,7 +67,7 @@ Ver [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 ## Hoja de ruta
 - [x] Etapa 1: estructura, modelos, panel admin, reglas de vigencia (HU3 base)
 - [x] Etapa 2: roles y grupos de permisos (Operario, Jefe de planta, RR.HH., Seguridad e Higiene, Finanzas)
-- [ ] Etapa 3: HU1, validación de legajo y CUIL
+- [x] Etapa 3: HU1, validación de legajo y CUIL
 - [ ] Etapa 4: HU3, bloqueo de puestos críticos y alertas
 - [ ] Etapa 5: HU2, asistencia, cálculo y autorización de horas extra
 - [ ] Etapa 6: reporte mensual (≤ 3 s con 500 colaboradores) y exportación

@@ -3,16 +3,30 @@ PANEL DE ADMINISTRACIÓN: pantallas listas para cargar y consultar datos.
 Se accede en http://localhost:8000/admin
 Acá se decide qué columnas se ven, qué se puede buscar y filtrar.
 """
-from django.contrib import admin
-from .models import LegajoEmpleado, CursoSeguridad, CapacitacionSeguridad, RegistroAsistencia
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+
+from .models import LegajoEmpleado, CursoSeguridad, CapacitacionSeguridad, RegistroAsistencia
+
 
 @admin.register(LegajoEmpleado)
 class LegajoEmpleadoAdmin(admin.ModelAdmin):
     list_display = ("apellido_nombre", "cuil", "sector_asignado", "fecha_ingreso", "activo")
     search_fields = ("apellido_nombre", "cuil")
     list_filter = ("sector_asignado", "activo")
+    actions = ["dar_de_baja", "reactivar"]
+
+    # permissions=["change"]: solo ven estas acciones quienes pueden modificar legajos.
+    @admin.action(description="Dar de baja los legajos seleccionados", permissions=["change"])
+    def dar_de_baja(self, request, queryset):
+        cantidad = queryset.update(activo=False)
+        self.message_user(request, f"{cantidad} legajo(s) dado(s) de baja.", messages.SUCCESS)
+
+    @admin.action(description="Reactivar los legajos seleccionados", permissions=["change"])
+    def reactivar(self, request, queryset):
+        cantidad = queryset.update(activo=True)
+        self.message_user(request, f"{cantidad} legajo(s) reactivado(s).", messages.SUCCESS)
 
 
 @admin.register(CursoSeguridad)
@@ -41,6 +55,7 @@ class RegistroAsistenciaAdmin(admin.ModelAdmin):
     readonly_fields = ("fecha_modificacion",)
 
 
+# --- Usuarios: los permisos se asignan solo a través de los grupos (roles) ---
 admin.site.unregister(User)  # reemplazamos el administrador de usuarios por defecto
 
 

@@ -9,8 +9,9 @@ Si necesitás agregar o cambiar un campo:
   3. python manage.py migrate
 """
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
 from django.db import models
+
+from .validators import validar_cuil
 
 
 class LegajoEmpleado(models.Model):
@@ -22,7 +23,7 @@ class LegajoEmpleado(models.Model):
         "CUIL",
         max_length=11,
         unique=True,  # no pueden existir dos legajos con el mismo CUIL
-        validators=[RegexValidator(r"^\d{11}$", "El CUIL debe tener 11 dígitos, sin guiones.")],
+        validators=[validar_cuil],  # formato + dígito verificador (ver rrhh/validators.py)
     )
     fecha_ingreso = models.DateField("Fecha de ingreso")
     sector_asignado = models.CharField("Sector asignado", max_length=100)

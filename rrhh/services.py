@@ -5,9 +5,41 @@ y reutilizar desde el panel admin, desde futuras pantallas o desde reportes.
 
 Regla de oro: si cambia una regla del negocio, se modifica ACÁ.
 """
+from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Optional
 
-from .models import CapacitacionSeguridad
+from django.core.exceptions import ValidationError
+
+from .models import CapacitacionSeguridad, LegajoEmpleado
+from .validators import validar_cuil
+
+
+@dataclass
+class ResultadoValidacion:
+    """Resultado de una validación: si es válido, el legajo encontrado y el motivo del rechazo."""
+    valido: bool
+    legajo: Optional[LegajoEmpleado] = None
+    motivo: str = ""
+
+
+def validar_legajo(cuil):
+    """
+    BPMN: tarea «Validar legajo del empleado» y compuerta «¿Legajo válido?» (HU1).
+    Un legajo es válido si el CUIL es correcto, existe en el sistema y está activo.
+    Si no lo es, `motivo` explica por qué (RR.HH. lo usa para regularizarlo).
+    """
+    try:
+        validar_cuil(cuil)
+    except ValidationError as error:
+        return ResultadoValidacion(False, motivo=error.messages[0])
+
+    legajo = LegajoEmpleado.objects.filter(cuil=cuil).first()
+    if legajo is None:
+        return ResultadoValidacion(False, motivo="No existe un legajo con ese CUIL.")
+    if not legajo.activo:
+        return ResultadoValidacion(False, legajo=legajo, motivo="El legajo está dado de baja.")
+    return ResultadoValidacion(True, legajo=legajo)
 
 
 def capacitacion_vigente(empleado, curso=None, hoy=None):
@@ -46,7 +78,6 @@ def capacitaciones_vencidas(hoy=None):
 
 
 # --- Próximos pasos (se irán completando en las siguientes etapas) -------------
-# def validar_legajo(cuil): ...             -> HU1, compuerta «¿Legajo válido?»
 # def calcular_horas_extra(registro): ...   -> HU2, tarea «Calcular horas trabajadas»
 # def autorizar_horas_extra(registro): ...  -> HU2, tarea «Revisar y autorizar horas extra»
 # def generar_reporte_mensual(anio, mes): ... -> indicador 1 (≤ 3 s)
