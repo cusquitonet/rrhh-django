@@ -38,3 +38,8 @@ class RolesTests(TestCase):
         self.assertIn("view_alertapuestocritico", self.permisos("Seguridad e Higiene"))
         self.assertIn("view_alertapuestocritico", self.permisos("Recursos Humanos"))
         self.assertNotIn("view_alertapuestocritico", self.permisos("Finanzas"))
+
+    def test_solo_el_jefe_de_planta_puede_autorizar_horas_extra(self):
+        self.assertIn("autorizar_registroasistencia", self.permisos("Jefe de planta"))
+        for rol in ("Recursos Humanos", "Seguridad e Higiene", "Finanzas", "Operario"):
+            self.assertNotIn("autorizar_registroasistencia", self.permisos(rol))

@@ -8,9 +8,11 @@ Si necesitás agregar o cambiar un campo:
   2. python manage.py makemigrations
   3. python manage.py migrate
 """
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from .horario import JORNADA_MAXIMA_HORAS, calcular_horas_extra, minutos_trabajados
 from .sectores import Sector, SECTORES_CRITICOS
 from .validators import validar_cuil
 
@@ -134,16 +136,45 @@ class RegistroAsistencia(models.Model):
     # None = pendiente de decisión, True = autorizadas, False = rechazadas.
     autorizacion_horas_extra = models.BooleanField("Horas extra autorizadas", null=True, blank=True)
     fecha_modificacion = models.DateTimeField("Última modificación", auto_now=True)
+    # Auditoría de la autorización (HU2 · indicador 7): quién decidió y cuándo.
+    autorizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="+", verbose_name="Autorizado por",
+    )
+    fecha_autorizacion = models.DateTimeField("Fecha de autorización", null=True, blank=True)
 
     class Meta:
         verbose_name = "registro de asistencia"
         verbose_name_plural = "registros de asistencia"
+        # Permiso propio: solo quien lo tenga (Jefe de planta) puede autorizar horas extra.
+        permissions = [("autorizar_registroasistencia", "Puede autorizar o rechazar horas extra")]
         ordering = ["-fecha"]
         constraints = [
             models.UniqueConstraint(fields=["empleado", "fecha"], name="una_asistencia_por_empleado_y_dia"),
         ]
         # Índice pensado para el reporte mensual (meta de 3 segundos).
         indexes = [models.Index(fields=["empleado", "fecha"])]
+
+    def clean(self):
+        """Reglas de consistencia del fichaje (BPMN: «Fichar ingreso» / «Fichar egreso»)."""
+        ausente = self.estado_asistencia in (
+            self.Estado.AUSENTE_JUSTIFICADO, self.Estado.AUSENTE_INJUSTIFICADO)
+        if ausente and (self.hora_ingreso or self.hora_egreso):
+            raise ValidationError("Un empleado ausente no puede tener horas de fichaje.")
+        if self.hora_egreso and not self.hora_ingreso:
+            raise ValidationError({"hora_ingreso": "Falta la hora de ingreso."})
+        if self.hora_ingreso and self.hora_egreso:
+            if minutos_trabajados(self.hora_ingreso, self.hora_egreso) > JORNADA_MAXIMA_HORAS * 60:
+                raise ValidationError(
+                    f"La jornada supera las {JORNADA_MAXIMA_HORAS} horas: revisá los horarios de ingreso y egreso."
+                )
+
+    def save(self, *args, **kwargs):
+        # BPMN: «Calcular horas trabajadas y detectar horas extra» (lo hace el sistema).
+        # Si hay ingreso y egreso, las horas extra se calculan solas.
+        if self.hora_ingreso and self.hora_egreso:
+            self.horas_extra = calcular_horas_extra(self.hora_ingreso, self.hora_egreso)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.empleado} - {self.fecha}"

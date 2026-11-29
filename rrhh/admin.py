@@ -14,7 +14,8 @@ from .models import (
     AlertaPuestoCritico, CapacitacionSeguridad, CursoSeguridad, LegajoEmpleado, RegistroAsistencia,
 )
 from .services import (
-    DIAS_AVISO, anotar_vencimiento_vigente, resumen_puestos_criticos, semaforo, situacion_empleado,
+    DIAS_AVISO, anotar_vencimiento_vigente, resolver_horas_extra, resumen_puestos_criticos,
+    semaforo, situacion_empleado,
 )
 
 ETIQUETAS_SEMAFORO = {
@@ -73,15 +74,82 @@ class CapacitacionSeguridadAdmin(admin.ModelAdmin):
     date_hierarchy = "fecha_vencimiento"
 
 
+class HorasExtraFilter(admin.SimpleListFilter):
+    """Filtro lateral: estado de la autorización de las horas extra."""
+    title = "horas extra"
+    parameter_name = "horas_extra_estado"
+
+    def lookups(self, request, model_admin):
+        return [("pendientes", "⏳ Pendientes de autorización"),
+                ("autorizadas", "✅ Autorizadas"),
+                ("rechazadas", "❌ Rechazadas")]
+
+    def queryset(self, request, queryset):
+        con_horas = queryset.filter(horas_extra__gt=0)
+        if self.value() == "pendientes":
+            return con_horas.filter(autorizacion_horas_extra__isnull=True)
+        if self.value() == "autorizadas":
+            return con_horas.filter(autorizacion_horas_extra=True)
+        if self.value() == "rechazadas":
+            return con_horas.filter(autorizacion_horas_extra=False)
+        return queryset
+
+
 @admin.register(RegistroAsistencia)
 class RegistroAsistenciaAdmin(admin.ModelAdmin):
+    """
+    HU2: carga de asistencia. Las horas extra se CALCULAN solas a partir del ingreso y
+    el egreso, y solo se autorizan o rechazan con las acciones de la lista
+    (permiso exclusivo del Jefe de planta).
+    """
     list_display = ("empleado", "fecha", "estado_asistencia", "hora_ingreso", "hora_egreso",
-                    "horas_extra", "autorizacion_horas_extra")
-    list_filter = ("estado_asistencia", "autorizacion_horas_extra", "fecha")
+                    "horas_extra", "estado_horas_extra")
+    list_filter = ("estado_asistencia", HorasExtraFilter, "fecha")
+    list_select_related = ("empleado",)
     search_fields = ("empleado__apellido_nombre", "empleado__cuil")
     autocomplete_fields = ("empleado",)
     date_hierarchy = "fecha"
-    readonly_fields = ("fecha_modificacion",)
+    actions = ["autorizar_horas_extra", "rechazar_horas_extra"]
+    readonly_fields = ("horas_extra", "autorizacion_horas_extra", "autorizado_por",
+                       "fecha_autorizacion", "fecha_modificacion")
+
+    def get_readonly_fields(self, request, obj=None):
+        campos = list(self.readonly_fields)
+        # Una vez decidida la autorización, el fichaje no se modifica (auditoría).
+        if obj and obj.autorizacion_horas_extra is not None:
+            campos += ["empleado", "fecha", "estado_asistencia", "hora_ingreso", "hora_egreso"]
+        return campos
+
+    @admin.display(description="Horas extra: estado")
+    def estado_horas_extra(self, obj):
+        if obj.horas_extra == 0:
+            return "—"
+        if obj.autorizacion_horas_extra is None:
+            return "⏳ Pendiente"
+        return "✅ Autorizadas" if obj.autorizacion_horas_extra else "❌ Rechazadas"
+
+    # --- Acciones de autorización (permiso propio: autorizar_registroasistencia) ---
+    def has_autorizar_permission(self, request):
+        return request.user.has_perm("rrhh.autorizar_registroasistencia")
+
+    def _resolver(self, request, queryset, aprobar):
+        resueltos, ignorados = resolver_horas_extra(queryset, request.user, aprobar)
+        accion = "autorizadas" if aprobar else "rechazadas"
+        self.message_user(request, f"Horas extra {accion} en {resueltos} registro(s).", messages.SUCCESS)
+        if ignorados:
+            self.message_user(
+                request,
+                f"{ignorados} registro(s) ignorado(s): no tenían horas extra o ya estaban resueltos.",
+                messages.WARNING,
+            )
+
+    @admin.action(description="Autorizar horas extra de los registros seleccionados", permissions=["autorizar"])
+    def autorizar_horas_extra(self, request, queryset):
+        self._resolver(request, queryset, aprobar=True)
+
+    @admin.action(description="Rechazar horas extra de los registros seleccionados", permissions=["autorizar"])
+    def rechazar_horas_extra(self, request, queryset):
+        self._resolver(request, queryset, aprobar=False)
 
 
 class SituacionFilter(admin.SimpleListFilter):

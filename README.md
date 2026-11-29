@@ -69,7 +69,7 @@ Ver [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 - [x] Etapa 2: roles y grupos de permisos (Operario, Jefe de planta, RR.HH., Seguridad e Higiene, Finanzas)
 - [x] Etapa 3: HU1, validación de legajo y CUIL
 - [x] Etapa 4: HU3, bloqueo de puestos críticos y alertas
-- [ ] Etapa 5: HU2, asistencia, cálculo y autorización de horas extra
+- [x] Etapa 5: HU2, asistencia, cálculo y autorización de horas extra
 - [ ] Etapa 6: reporte mensual (≤ 3 s con 500 colaboradores) y exportación
 - [ ] Etapa 7: importador desde Excel
 - [ ] Etapa 8: Docker de la app y acceso remoto (Tailscale Serve)

@@ -11,8 +11,9 @@ from typing import Optional
 
 from django.core.exceptions import ValidationError
 from django.db.models import Max, Q
+from django.utils import timezone
 
-from .models import CapacitacionSeguridad, LegajoEmpleado
+from .models import CapacitacionSeguridad, LegajoEmpleado, RegistroAsistencia
 from .sectores import SECTORES_CRITICOS
 from .validators import validar_cuil
 
@@ -155,7 +156,59 @@ def resumen_puestos_criticos(dias=DIAS_AVISO, hoy=None):
             "porcentaje": porcentaje, "semaforo": global_}
 
 
+# --- Horas extra: autorización e indicador 7 (HU2) -------------------------------
+def resolver_horas_extra(queryset, usuario, aprobar):
+    """
+    BPMN: «Revisar y autorizar horas extra» / «Registrar horas extra autorizadas».
+    Autoriza (aprobar=True) o rechaza (aprobar=False) las horas extra PENDIENTES del
+    queryset, dejando registrado quién decidió y cuándo. Los registros sin horas
+    extra o ya resueltos se ignoran. Devuelve (resueltos, ignorados).
+    """
+    total = queryset.count()
+    ahora = timezone.now()
+    resueltos = queryset.filter(
+        horas_extra__gt=0, autorizacion_horas_extra__isnull=True
+    ).update(
+        autorizacion_horas_extra=aprobar, autorizado_por=usuario,
+        fecha_autorizacion=ahora, fecha_modificacion=ahora,  # update() no activa auto_now
+    )
+    return resueltos, total - resueltos
+
+
+def resumen_horas_extra(anio, mes, hoy=None):
+    """
+    Indicador 7: (empleados con horas extra autorizadas ÷ empleados con horas extra
+    detectadas) × 100. Un empleado cuenta como autorizado si TODAS sus horas extra
+    del mes fueron autorizadas.
+    Semáforo: rojo = hay horas rechazadas o pendientes con el mes ya cerrado;
+    amarillo = hay pendientes dentro del plazo; verde = todo autorizado.
+    """
+    hoy = hoy or date.today()
+    inicio = date(anio, mes, 1)
+    fin = date(anio + 1, 1, 1) if mes == 12 else date(anio, mes + 1, 1)
+
+    base = RegistroAsistencia.objects.filter(
+        fecha__gte=inicio, fecha__lt=fin, horas_extra__gt=0
+    ).order_by()  # order_by() vacío: el orden por defecto rompería el distinct()
+    sin_autorizar = Q(autorizacion_horas_extra__isnull=True) | Q(autorizacion_horas_extra=False)
+
+    detectados = base.values("empleado").distinct().count()
+    no_autorizados = base.filter(sin_autorizar).values("empleado").distinct().count()
+    pendientes = base.filter(autorizacion_horas_extra__isnull=True).count()
+    rechazadas = base.filter(autorizacion_horas_extra=False).count()
+
+    mes_cerrado = hoy >= fin
+    if rechazadas or (pendientes and mes_cerrado):
+        color = "rojo"
+    elif pendientes:
+        color = "amarillo"
+    else:
+        color = "verde"
+    porcentaje = round((detectados - no_autorizados) * 100 / detectados, 1) if detectados else 100.0
+    return {"empleados_con_horas_extra": detectados, "empleados_autorizados": detectados - no_autorizados,
+            "registros_pendientes": pendientes, "registros_rechazados": rechazadas,
+            "porcentaje": porcentaje, "semaforo": color}
+
+
 # --- Próximos pasos (se irán completando en las siguientes etapas) -------------
-# def calcular_horas_extra(registro): ...   -> HU2, tarea «Calcular horas trabajadas»
-# def autorizar_horas_extra(registro): ...  -> HU2, tarea «Revisar y autorizar horas extra»
 # def generar_reporte_mensual(anio, mes): ... -> indicador 1 (≤ 3 s)

@@ -27,7 +27,7 @@ ROLES = {
     # Jefe de planta (HU2): carga asistencia y horas extra de su personal.
     "Jefe de planta": {
         "legajoempleado": VER,
-        "registroasistencia": VER_Y_EDITAR,
+        "registroasistencia": VER_Y_EDITAR + ["autorizar"],  # solo el jefe autoriza horas extra
         "capacitacionseguridad": VER,
         "alertapuestocritico": VER,
     },
