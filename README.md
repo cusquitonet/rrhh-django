@@ -19,7 +19,11 @@ pip install -r requirements.txt
 ```
 
 ### Paso 2 — Configuración
-Copiá `.env.example` como `.env` (los valores ya coinciden con `docker-compose.yml`).
+Copiá `env.ejemplo` (o `.env.example`, es el mismo contenido; este último puede estar oculto en tu explorador) y llamá a la copia `.env`, con el punto adelante, en la raíz del proyecto. Los valores ya coinciden con `docker-compose.yml`.
+```bash
+# Windows (cmd):  copy env.ejemplo .env
+# Linux / Mac:    cp env.ejemplo .env
+```
 Cambiá `DJANGO_SECRET_KEY` por una clave propia.
 
 ### Paso 3 — Base de datos PostgreSQL
@@ -46,7 +50,13 @@ python manage.py runserver
 ```
 Abrí http://localhost:8000/admin, ingresá y cargá un curso, un legajo y una capacitación.
 
-### Paso 7 — Pruebas automáticas
+### Paso 7 — Crear los roles
+```bash
+python manage.py crear_roles
+```
+Luego, en el admin, creá un usuario por rol (Usuarios -> Añadir), tildá **"Es staff"** y asignale su grupo.
+
+### Paso 8 — Pruebas automáticas
 ```bash
 python manage.py test
 ```
@@ -56,7 +66,7 @@ Ver [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 
 ## Hoja de ruta
 - [x] Etapa 1: estructura, modelos, panel admin, reglas de vigencia (HU3 base)
-- [ ] Etapa 2: roles y grupos de permisos (Operario, Jefe de planta, RR.HH., Seguridad e Higiene, Finanzas)
+- [x] Etapa 2: roles y grupos de permisos (Operario, Jefe de planta, RR.HH., Seguridad e Higiene, Finanzas)
 - [ ] Etapa 3: HU1, validación de legajo y CUIL
 - [ ] Etapa 4: HU3, bloqueo de puestos críticos y alertas
 - [ ] Etapa 5: HU2, asistencia, cálculo y autorización de horas extra

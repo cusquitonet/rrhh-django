@@ -7,6 +7,7 @@
 | Cambiar una regla de negocio (vigencia, horas)    | `rrhh/services.py`       |
 | Agregar pantallas propias (futuro)                | `rrhh/views.py`, `rrhh/templates/`, `config/urls.py` |
 | Cambiar base de datos, idioma, zona horaria       | `config/settings.py` y `.env` |
+| Cambiar qué puede hacer cada rol                  | `rrhh/roles.py` (+ `python manage.py crear_roles`) |
 | Probar que una regla funciona                     | `rrhh/tests/`            |
 
 ## Flujo de una petición
@@ -26,3 +27,14 @@ Navegador -> `config/urls.py` -> vista (admin o propia) -> `services.py` (reglas
 - `LegajoEmpleado.activo`: necesario para migrar "legajos activos" (indicador 2).
 - `hora_ingreso`, `hora_egreso`, `autorizacion_horas_extra`, `fecha_modificacion`: figuran como ampliación futura en la Parte III, pero el BPMN y los indicadores 5 y 7 los necesitan.
 - Restricción de unicidad (empleado, fecha) en asistencia: evita duplicar el fichaje del mismo día.
+
+## Roles (lanes del BPMN)
+| Rol                  | Qué puede hacer en el panel                                   |
+|----------------------|---------------------------------------------------------------|
+| Recursos Humanos     | Alta, baja y modificación de legajos; consulta el resto       |
+| Jefe de planta       | Carga y modifica asistencia y horas extra; consulta legajos y capacitaciones |
+| Seguridad e Higiene  | Gestiona cursos y capacitaciones; consulta legajos            |
+| Finanzas             | Solo consulta legajos y asistencia                            |
+| Operario             | Sin acceso al panel (usará pantallas de fichaje más adelante) |
+
+Para que un usuario entre al panel admin necesita **"Es staff"** tildado y pertenecer a un grupo.
