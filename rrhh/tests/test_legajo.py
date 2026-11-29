@@ -14,7 +14,7 @@ from rrhh.services import validar_legajo
 def crear_legajo(cuil="20123456786", activo=True):
     return LegajoEmpleado.objects.create(
         apellido_nombre="Perez Juan", cuil=cuil, fecha_ingreso=date(2024, 1, 1),
-        sector_asignado="Reciclado", activo=activo,
+        sector_asignado="finanzas", activo=activo,
     )
 
 
@@ -22,7 +22,7 @@ class ModeloLegajoTests(TestCase):
     def test_full_clean_rechaza_cuil_invalido(self):
         legajo = LegajoEmpleado(
             apellido_nombre="Gomez Ana", cuil="20123456789",
-            fecha_ingreso=date(2024, 1, 1), sector_asignado="Ventas",
+            fecha_ingreso=date(2024, 1, 1), sector_asignado="comercializacion",
         )
         with self.assertRaises(ValidationError) as ctx:
             legajo.full_clean()
@@ -32,7 +32,7 @@ class ModeloLegajoTests(TestCase):
         crear_legajo()
         duplicado = LegajoEmpleado(
             apellido_nombre="Otro Nombre", cuil="20123456786",
-            fecha_ingreso=date(2024, 1, 1), sector_asignado="Ventas",
+            fecha_ingreso=date(2024, 1, 1), sector_asignado="comercializacion",
         )
         with self.assertRaises(ValidationError):
             duplicado.full_clean()

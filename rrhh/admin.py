@@ -3,19 +3,48 @@ PANEL DE ADMINISTRACIÓN: pantallas listas para cargar y consultar datos.
 Se accede en http://localhost:8000/admin
 Acá se decide qué columnas se ven, qué se puede buscar y filtrar.
 """
+from datetime import date, timedelta
+
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.db.models import F
 
-from .models import LegajoEmpleado, CursoSeguridad, CapacitacionSeguridad, RegistroAsistencia
+from .models import (
+    AlertaPuestoCritico, CapacitacionSeguridad, CursoSeguridad, LegajoEmpleado, RegistroAsistencia,
+)
+from .services import (
+    DIAS_AVISO, anotar_vencimiento_vigente, resumen_puestos_criticos, semaforo, situacion_empleado,
+)
+
+ETIQUETAS_SEMAFORO = {
+    "rojo": "🔴 Sin capacitación vigente",
+    "amarillo": "🟡 Vence pronto",
+    "verde": "🟢 En regla",
+}
 
 
 @admin.register(LegajoEmpleado)
 class LegajoEmpleadoAdmin(admin.ModelAdmin):
-    list_display = ("apellido_nombre", "cuil", "sector_asignado", "fecha_ingreso", "activo")
+    list_display = ("apellido_nombre", "cuil", "sector_asignado", "fecha_ingreso", "activo", "seguridad")
     search_fields = ("apellido_nombre", "cuil")
     list_filter = ("sector_asignado", "activo")
     actions = ["dar_de_baja", "reactivar"]
+
+    @admin.display(description="Seguridad")
+    def seguridad(self, obj):
+        """Semáforo de capacitación (solo para sectores de puesto crítico)."""
+        situacion = situacion_empleado(obj)
+        return ETIQUETAS_SEMAFORO[situacion] if situacion else "—"
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if situacion_empleado(obj) == "rojo":
+            self.message_user(
+                request,
+                "Atención: este empleado está en un puesto crítico sin capacitación de seguridad vigente.",
+                messages.WARNING,
+            )
 
     # permissions=["change"]: solo ven estas acciones quienes pueden modificar legajos.
     @admin.action(description="Dar de baja los legajos seleccionados", permissions=["change"])
@@ -53,6 +82,65 @@ class RegistroAsistenciaAdmin(admin.ModelAdmin):
     autocomplete_fields = ("empleado",)
     date_hierarchy = "fecha"
     readonly_fields = ("fecha_modificacion",)
+
+
+class SituacionFilter(admin.SimpleListFilter):
+    """Filtro lateral por color del semáforo."""
+    title = "situación"
+    parameter_name = "situacion"
+
+    def lookups(self, request, model_admin):
+        return list(ETIQUETAS_SEMAFORO.items())
+
+    def queryset(self, request, queryset):
+        limite = date.today() + timedelta(days=DIAS_AVISO)
+        if self.value() == "rojo":
+            return queryset.filter(vence_hasta__isnull=True)
+        if self.value() == "amarillo":
+            return queryset.filter(vence_hasta__lte=limite)
+        if self.value() == "verde":
+            return queryset.filter(vence_hasta__gt=limite)
+        return queryset
+
+
+@admin.register(AlertaPuestoCritico)
+class AlertaPuestoCriticoAdmin(admin.ModelAdmin):
+    """Pantalla de ALERTAS (HU3): empleados de puestos críticos, los más urgentes primero."""
+    list_display = ("apellido_nombre", "cuil", "sector_asignado", "habilitado_hasta", "situacion")
+    list_filter = (SituacionFilter,)
+    search_fields = ("apellido_nombre", "cuil")
+
+    def get_queryset(self, request):
+        return anotar_vencimiento_vigente(super().get_queryset(request))
+
+    def get_ordering(self, request):
+        return [F("vence_hasta").asc(nulls_first=True), "apellido_nombre"]  # rojos primero
+
+    @admin.display(description="Habilitado hasta", ordering="vence_hasta")
+    def habilitado_hasta(self, obj):
+        return obj.vence_hasta or "—"
+
+    @admin.display(description="Situación")
+    def situacion(self, obj):
+        return ETIQUETAS_SEMAFORO[semaforo(obj.vence_hasta)]
+
+    def changelist_view(self, request, extra_context=None):
+        resumen = resumen_puestos_criticos()
+        if resumen["rojo"]:
+            messages.error(request, f"{resumen['rojo']} empleado(s) en puesto crítico SIN capacitación vigente.")
+        if resumen["amarillo"]:
+            messages.warning(request, f"{resumen['amarillo']} empleado(s) con capacitación que vence en {DIAS_AVISO} días o menos.")
+        return super().changelist_view(request, extra_context)
+
+    # Pantalla de solo lectura: los datos se corrigen en Legajos y Capacitaciones.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 # --- Usuarios: los permisos se asignan solo a través de los grupos (roles) ---

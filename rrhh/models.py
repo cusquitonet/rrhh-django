@@ -11,6 +11,7 @@ Si necesitás agregar o cambiar un campo:
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from .sectores import Sector, SECTORES_CRITICOS
 from .validators import validar_cuil
 
 
@@ -26,7 +27,7 @@ class LegajoEmpleado(models.Model):
         validators=[validar_cuil],  # formato + dígito verificador (ver rrhh/validators.py)
     )
     fecha_ingreso = models.DateField("Fecha de ingreso")
-    sector_asignado = models.CharField("Sector asignado", max_length=100)
+    sector_asignado = models.CharField("Sector asignado", max_length=100, choices=Sector.choices)
     # Campo agregado respecto del diccionario: permite migrar "legajos activos" (indicador 2)
     # y dar de baja a alguien sin borrar su historial.
     activo = models.BooleanField("Activo", default=True)
@@ -35,6 +36,25 @@ class LegajoEmpleado(models.Model):
         verbose_name = "legajo"
         verbose_name_plural = "legajos"
         ordering = ["apellido_nombre"]
+
+    def clean(self):
+        """
+        Regla HU3: no se puede ASIGNAR a un empleado existente a un sector de puesto
+        crítico si no tiene una capacitación de seguridad vigente.
+        (Un legajo nuevo sí puede crearse; queda en rojo en las alertas hasta capacitarse.)
+        """
+        from .services import capacitacion_vigente  # import local: evita importación circular
+
+        if self.pk and self.sector_asignado in SECTORES_CRITICOS:
+            sector_anterior = (
+                LegajoEmpleado.objects.filter(pk=self.pk)
+                .values_list("sector_asignado", flat=True).first()
+            )
+            if sector_anterior != self.sector_asignado and not capacitacion_vigente(self):
+                raise ValidationError({
+                    "sector_asignado": "No se puede asignar a un puesto crítico sin una "
+                                       "capacitación de seguridad aprobada y vigente."
+                })
 
     def __str__(self):
         return f"{self.apellido_nombre} ({self.cuil})"
@@ -127,3 +147,15 @@ class RegistroAsistencia(models.Model):
 
     def __str__(self):
         return f"{self.empleado} - {self.fecha}"
+
+
+class AlertaPuestoCritico(LegajoEmpleado):
+    """
+    Modelo "proxy": no crea una tabla nueva, es otra VISTA de LegajoEmpleado.
+    Sirve para tener en el panel una pantalla propia de alertas (ver admin.py).
+    """
+
+    class Meta:
+        proxy = True
+        verbose_name = "alerta de puesto crítico"
+        verbose_name_plural = "alertas de puestos críticos"

@@ -11,7 +11,7 @@ class CapacitacionVigenteTests(TestCase):
     def setUp(self):
         self.empleado = LegajoEmpleado.objects.create(
             apellido_nombre="Perez Juan", cuil="20123456786",
-            fecha_ingreso=date(2024, 1, 1), sector_asignado="Reciclado",
+            fecha_ingreso=date(2024, 1, 1), sector_asignado="finanzas",
         )
         self.curso = CursoSeguridad.objects.create(nombre_curso="Manejo seguro de residuos peligrosos y EPP")
 

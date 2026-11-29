@@ -33,3 +33,8 @@ class RolesTests(TestCase):
     def test_ejecutar_dos_veces_no_duplica(self):
         call_command("crear_roles", verbosity=0)
         self.assertEqual(Group.objects.count(), 5)
+
+    def test_pantalla_de_alertas_visible_para_seguridad_y_rrhh(self):
+        self.assertIn("view_alertapuestocritico", self.permisos("Seguridad e Higiene"))
+        self.assertIn("view_alertapuestocritico", self.permisos("Recursos Humanos"))
+        self.assertNotIn("view_alertapuestocritico", self.permisos("Finanzas"))
